@@ -25,7 +25,7 @@ export function drawDiagram(model, cam, view, t, selection = null) {
   const fs = 11 * s;
   const ctx = {
     s, fs, t,
-    text: fs >= 4.5,
+    text: fs >= 2,
     sw: clamp(1.5 * s, 1, 3),
     line: t.foreground,
     soft: t.muted,
