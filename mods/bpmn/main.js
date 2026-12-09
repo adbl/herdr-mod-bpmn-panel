@@ -204,7 +204,9 @@ export default class BpmnViewer extends View {
     if (d && !d.moved && d.local && this.cam) {
       const z = this.zoom();
       const { s, tx, ty } = this.cam;
-      this.select(hitTest(this.model, (d.local.x / z - tx) / s, (d.local.y / z - ty) / s, 6 / s));
+      const hit = hitTest(this.model, (d.local.x / z - tx) / s, (d.local.y / z - ty) / s, 6 / s);
+      // Clicking the selection again lets go of it, which also closes the panel.
+      this.select(hit === this.selected ? null : hit);
     }
     cx.notify();
   }
@@ -253,7 +255,7 @@ export default class BpmnViewer extends View {
     this.cam = { s, tx: this.size.width / 2 - cx * s, ty: this.size.height / 2 - cy * s };
   }
 
-  /** Pans `id` into view if any of it is off screen. */
+  /** Pans `id` just into view if any of it is off screen. */
   keepVisible(id) {
     const sh = this.model.shapes.find((x) => x.id === id);
     const e = this.model.edges.find((x) => x.id === id);
@@ -262,11 +264,16 @@ export default class BpmnViewer extends View {
     const { s, tx, ty } = this.cam;
     const xs = pts.map((p) => p.x * s + tx);
     const ys = pts.map((p) => p.y * s + ty);
-    const visible = Math.min(...xs) >= 0 && Math.min(...ys) >= 0 && Math.max(...xs) <= this.size.width && Math.max(...ys) <= this.size.height;
-    if (visible) return;
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    this.panBy(this.size.width / 2 - cx, this.size.height / 2 - cy);
+    // Pan only as far as needed, keeping a small margin; something too big to fit starts at the top left.
+    const margin = 24;
+    const shift = (lo, hi, size) => {
+      if (lo < margin || hi - lo > size - 2 * margin) return margin - lo;
+      if (hi > size - margin) return size - margin - hi;
+      return 0;
+    };
+    const dx = shift(Math.min(...xs), Math.max(...xs), this.size.width);
+    const dy = shift(Math.min(...ys), Math.max(...ys), this.size.height);
+    if (dx || dy) this.panBy(dx, dy);
   }
 
   onWindowMove(e, cx) {
