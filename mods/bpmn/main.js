@@ -245,7 +245,7 @@ export default class BpmnViewer extends View {
     this.keepVisible(id);
   }
 
-  /** Selects the `select` prop's element and centres it, readable even in a large diagram. */
+  /** Selects the `select` prop's element and centres it: readable in a large diagram, whole if it's big. */
   openOnSelection() {
     const id = this.initialSelect;
     if (!id || !this.model || !this.cam || !this.size) return;
@@ -256,10 +256,19 @@ export default class BpmnViewer extends View {
     const e = this.model.edges.find((x) => x.id === id);
     const pts = sh ? [{ x: sh.x, y: sh.y }, { x: sh.x + sh.w, y: sh.y + sh.h }] : e ? e.points : [];
     if (!pts.length) return;
-    const s = Math.max(this.cam.s, 0.8);
-    const cx = (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2;
-    const cy = (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2;
-    this.cam = { s, tx: this.size.width / 2 - cx * s, ty: this.size.height / 2 - cy * s };
+    const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
+    const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+    // The panel opens with the selection and takes this much of the canvas.
+    let { width: W, height: H } = this.size;
+    if (!this.panelHidden) {
+      if (this.dock() === "bottom") H -= this.panelHeight || Math.max(PANEL_MIN_HEIGHT, Math.round((this.rootSize?.height ?? H) * PANEL_HEIGHT_SHARE));
+      else W -= this.panelWidth;
+    }
+    // More than the 24 px keepVisible margin, so it leaves this view alone.
+    const pad = 32;
+    const fits = Math.min((W - 2 * pad) / Math.max(x1 - x0, 1), (H - 2 * pad) / Math.max(y1 - y0, 1));
+    const s = Math.max(MIN_SCALE, Math.min(Math.max(this.cam.s, 0.8), fits));
+    this.cam = { s, tx: W / 2 - ((x0 + x1) / 2) * s, ty: H / 2 - ((y0 + y1) / 2) * s };
   }
 
   /** Pans `id` just into view if any of it is off screen. */
@@ -524,7 +533,8 @@ export default class BpmnViewer extends View {
     return h_flex().id("inspector").relative().w_full().h(this.height()).flex_none().overflow_hidden()
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(13)
       .child(header)
-      .children(cols)
+      // Takes the spare width even with no sections, keeping the buttons at the far edge.
+      .child(h_flex().flex_1().min_w(0).h_full().children(cols))
       .child(tools)
       .child(this.resizeHandle("y", t));
   }
