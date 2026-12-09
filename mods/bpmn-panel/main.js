@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
-import { theme, settings, props, shared, setShared, readTextFile, watchFolder, pickFiles, nextCommand, checking } from "herdr";
+import { theme, settings, props, shared, setShared, readTextFile, watchFolder, pickFiles, nextCommand, checking, panes, run } from "herdr";
 import { parseXml } from "./xml.js";
 import { buildModel } from "./model.js";
 import { drawDiagram } from "./draw.js";
@@ -353,6 +353,8 @@ export default class BpmnViewer extends View {
   // ---- view
 
   render() {
+    // The pane header shows the mod's folder name for an unnamed pane.
+    for (const p of panes()) if (p.mod === "bpmn-panel" && !p.name) run("pane.rename", { pane: p.pane, name: "BPMN" });
     const t = theme();
     const root = v_flex().id("root").size_full().overflow_hidden().bg(t.background).text_color(t.foreground)
       .track_focus(this.focus)
