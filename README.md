@@ -5,10 +5,19 @@ and an inspector for each element's details.
 
 Work in progress.
 
+![The viewer with a task selected](preview.png)
+
 ## Install
 
-Copy `mods/bpmn` into your Herdr home's `mods/` folder
-(`~/.config/herdr-app/mods/bpmn`). Herdr loads it without a restart.
+Copy `mods/bpmn` into your Herdr home's `mods/` folder. Herdr loads it
+without a restart:
+
+```sh
+git clone https://github.com/adbl/herdr-mod-bpmn
+cp -R herdr-mod-bpmn/mods/bpmn ~/.config/herdr-app/mods/
+```
+
+To update, `git pull` in the clone and copy the folder again.
 
 ## Open a diagram
 
@@ -27,8 +36,9 @@ the right, `i` hides it.
 
 ## `bpmn-view`
 
-`mods/bpmn/bpmn-view` opens a diagram from the command line. Put it on your
-`PATH`, for example by linking it into a folder that already is:
+`mods/bpmn/bpmn-view` opens a diagram from the command line. It's a shell
+script for macOS and Linux and needs `python3`. Put it on your `PATH`, for
+example by linking it into a folder that already is:
 
 ```sh
 ln -s ~/.config/herdr-app/mods/bpmn/bpmn-view ~/.local/bin/bpmn-view
