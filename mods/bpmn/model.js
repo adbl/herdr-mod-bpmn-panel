@@ -55,7 +55,15 @@ function loopOf(el) {
 /** Builds `{ shapes, edges, bounds, error? }` from a parsed document. */
 export function buildModel(doc) {
   const byId = new Map();
-  for (const el of walk(doc)) if (el.attrs.id) byId.set(el.attrs.id, el);
+  const parentOf = new Map();
+  const index = (node) => {
+    for (const c of node.children) {
+      parentOf.set(c, node);
+      if (c.attrs.id) byId.set(c.attrs.id, c);
+      index(c);
+    }
+  };
+  index(doc);
 
   // Defaults are declared on the gateway; the flow itself doesn't say.
   const defaults = new Set();
@@ -97,6 +105,7 @@ export function buildModel(doc) {
         attachedTo: el.attrs.attachedToRef ?? null,
       });
     } else if (di.local === "BPMNEdge") {
+      const { source, target } = endpoints(el, parentOf);
       const points = children(di, "waypoint").map((p) => ({ x: Number(p.attrs.x) || 0, y: Number(p.attrs.y) || 0 }));
       if (points.length < 2) continue;
       edges.push({
@@ -105,6 +114,8 @@ export function buildModel(doc) {
         name,
         points,
         label,
+        source,
+        target,
         isDefault: defaults.has(el.attrs.id),
         directed: type !== "association" || (el.attrs.associationDirection ?? "None") !== "None",
       });
@@ -115,7 +126,18 @@ export function buildModel(doc) {
   const layer = (s) => (s.kind === "subprocess" && !s.expanded ? 4 : LAYER[s.kind] ?? (s.type === "boundaryEvent" ? 5 : 4));
   shapes.sort((a, b) => layer(a) - layer(b) || (layer(a) === 3 ? b.w * b.h - a.w * a.h : 0));
 
-  return { shapes, edges, bounds: extent(shapes, edges) };
+  return { shapes, edges, bounds: extent(shapes, edges), byId };
+}
+
+// Data associations name only one end; the other is the element they sit in.
+function endpoints(el, parentOf) {
+  const ref = (k) => el.attrs[k] ?? child(el, k)?.text.trim() ?? null;
+  if (el.local === "dataOutputAssociation") return { source: parentOf.get(el)?.attrs.id ?? null, target: ref("targetRef") };
+  if (el.local === "dataInputAssociation") {
+    const src = children(el, "sourceRef")[0]?.text.trim() ?? null;
+    return { source: src, target: parentOf.get(el)?.attrs.id ?? null };
+  }
+  return { source: ref("sourceRef"), target: ref("targetRef") };
 }
 
 function extent(shapes, edges) {

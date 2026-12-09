@@ -9,6 +9,8 @@
     { "title": "BPMN: zoom in", "when": "focused", "command": "bpmn.zoom_in", "words": "bpmn zoom bigger" },
     { "title": "BPMN: zoom out", "when": "focused", "command": "bpmn.zoom_out", "words": "bpmn zoom smaller" },
     { "title": "BPMN: reload diagram", "when": "focused", "command": "bpmn.reload", "words": "bpmn refresh read again" },
+    { "title": "BPMN: select next element", "when": "focused", "command": "bpmn.select_next", "words": "bpmn inspect select" },
+    { "title": "BPMN: select previous element", "when": "focused", "command": "bpmn.select_prev", "words": "bpmn inspect select" },
     { "title": "BPMN: open another file", "when": "focused", "command": "bpmn.open", "words": "bpmn file pick" }
   ]
 }

@@ -1,13 +1,24 @@
 import { View, div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
-import { theme, settings, props, readTextFile, watchFolder, pickFiles, nextCommand, checking } from "herdr";
+import { h_flex, v_flex, TextView } from "gpui-base";
+import { theme, settings, props, shared, setShared, readTextFile, watchFolder, pickFiles, nextCommand, checking } from "herdr";
 import { parseXml } from "./xml.js";
 import { buildModel } from "./model.js";
 import { drawDiagram } from "./draw.js";
+import { hitTest } from "./hit.js";
+import { describe } from "./inspect.js";
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
 const FIT_PAD = 40;
+const PANEL_WIDTH = 240;
+const PANEL_MIN = 180;
+const PANEL_MAX = 600;
+// Shared so every viewer opens its panel at the width last dragged to.
+const WIDTH_KEY = "bpmn.panelWidth";
+
+const escapeMarkdown = (text) => text.replace(/[\\`*_{}\[\]()#+\-.!|<>~]/g, "\\$&");
+// A press that moves less than this (window px) is a click, not a pan.
+const CLICK_SLOP = 4;
 
 const dirname = (p) => p.replace(/[\\/][^\\/]*$/, "") || "/";
 const basename = (p) => p.replace(/^.*[\\/]/, "");
@@ -21,6 +32,12 @@ export default class BpmnViewer extends View {
     this.cam = null;
     this.size = null;
     this.drag = null;
+    this.selected = null;
+    this.related = new Set();
+    this.panelHidden = false;
+    this.showAttrs = false;
+    this.panelWidth = Number(shared(WIDTH_KEY)) || PANEL_WIDTH;
+    this.resizing = null;
     this.watch = null;
     this.closed = false;
     this.focus = cx.focus_handle();
@@ -49,6 +66,8 @@ export default class BpmnViewer extends View {
       case "zoom_out": this.zoomBy(0.8); break;
       case "reload": if (this.file) this.load(cx); break;
       case "open": this.pick(cx); break;
+      case "select_next": this.step(1); break;
+      case "select_prev": this.step(-1); break;
     }
   }
 
@@ -69,6 +88,8 @@ export default class BpmnViewer extends View {
         if (file !== this.file) return;
         this.model = model;
         this.error = model.error ?? null;
+        if (this.selected && !model.byId.has(this.selected)) this.select(null);
+        else if (this.selected) this.select(this.selected);
         if (!this.cam) this.fit();
       } catch (e) {
         this.error = String(e?.message ?? e);
@@ -169,9 +190,63 @@ export default class BpmnViewer extends View {
       this.fit();
       this.drag = null;
     } else if (this.cam) {
-      this.drag = { x: e.position.x, y: e.position.y, tx: this.cam.tx, ty: this.cam.ty };
+      this.drag = { x: e.position.x, y: e.position.y, tx: this.cam.tx, ty: this.cam.ty, local: e.local_position, moved: false };
     }
     cx.notify();
+  }
+
+  onMouseUp(cx) {
+    const d = this.drag;
+    this.drag = null;
+    if (d && !d.moved && d.local && this.cam) {
+      const z = this.zoom();
+      const { s, tx, ty } = this.cam;
+      this.select(hitTest(this.model, (d.local.x / z - tx) / s, (d.local.y / z - ty) / s, 6 / s));
+    }
+    cx.notify();
+  }
+
+  // ---- selection
+
+  select(id) {
+    this.selected = id;
+    this.related = new Set(
+      id ? this.model.edges.filter((e) => e.source === id || e.target === id).map((e) => e.id) : [],
+    );
+  }
+
+  /** Moves the selection through flow elements, left to right. */
+  step(dir) {
+    if (!this.model) return;
+    const order = this.model.shapes
+      .filter((x) => !["pool", "lane", "group"].includes(x.kind))
+      .sort((a, b) => a.x - b.x || a.y - b.y)
+      .map((x) => x.id);
+    if (!order.length) return;
+    const i = order.indexOf(this.selected);
+    this.reveal(order[i < 0 ? (dir > 0 ? 0 : order.length - 1) : (i + dir + order.length) % order.length]);
+  }
+
+  /** Selects from the panel, panning the element into view if it's off screen. */
+  reveal(id) {
+    this.select(id);
+    this.keepVisible(id);
+  }
+
+  /** Pans `id` into view if any of it is off screen. */
+  keepVisible(id) {
+    const sh = this.model.shapes.find((x) => x.id === id);
+    const e = this.model.edges.find((x) => x.id === id);
+    const pts = sh ? [{ x: sh.x, y: sh.y }, { x: sh.x + sh.w, y: sh.y + sh.h }] : e ? e.points : [];
+    if (!pts.length || !this.cam || !this.size) return;
+    const { s, tx, ty } = this.cam;
+    const xs = pts.map((p) => p.x * s + tx);
+    const ys = pts.map((p) => p.y * s + ty);
+    const visible = Math.min(...xs) >= 0 && Math.min(...ys) >= 0 && Math.max(...xs) <= this.size.width && Math.max(...ys) <= this.size.height;
+    if (visible) return;
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    this.panBy(this.size.width / 2 - cx, this.size.height / 2 - cy);
   }
 
   onWindowMove(e, cx) {
@@ -181,6 +256,8 @@ export default class BpmnViewer extends View {
       cx.notify();
       return;
     }
+    if (Math.hypot(e.position.x - this.drag.x, e.position.y - this.drag.y) < CLICK_SLOP && !this.drag.moved) return;
+    this.drag.moved = true;
     const z = this.zoom();
     this.cam = { ...this.cam, tx: this.drag.tx + (e.position.x - this.drag.x) / z, ty: this.drag.ty + (e.position.y - this.drag.y) / z };
     cx.notify();
@@ -198,6 +275,13 @@ export default class BpmnViewer extends View {
       case "down": this.panBy(0, -step); break;
       case "r": if (this.file) this.load(cx); break;
       case "o": this.pick(cx); break;
+      case "tab": this.step(1); break;
+      case "shift-tab": this.step(-1); break;
+      case "i": this.panelHidden = !this.panelHidden; break;
+      case "escape":
+        if (!this.selected) return;
+        this.select(null);
+        break;
       default: return;
     }
     cx.stop_propagation();
@@ -208,31 +292,123 @@ export default class BpmnViewer extends View {
 
   render() {
     const t = theme();
-    const root = div().id("root").relative().size_full().overflow_hidden().bg(t.background).text_color(t.foreground)
+    const root = h_flex().id("root").size_full().overflow_hidden().bg(t.background).text_color(t.foreground)
       .track_focus(this.focus)
+      .on_key_down((e, cx) => this.onKey(e, cx))
+      .when(!!this.resizing, (el) => el.cursor_col_resize())
+      .on_window_mouse_move((e, cx) => this.onResize(e, cx))
+      .on_window_mouse_up("left", (_e, cx) => {
+        if (!this.resizing) return;
+        this.resizing = null;
+        setShared(WIDTH_KEY, this.panelWidth);
+        cx.notify();
+      });
+    const canvas = div().id("canvas").relative().flex_1().h_full().overflow_hidden()
       .on_size_change((size, cx) => {
         const first = !this.size;
         this.size = size;
         if (first || !this.cam) this.fit();
+        // The panel opening narrows the canvas; don't leave the selection under it.
+        else if (this.selected) this.keepVisible(this.selected);
         cx.notify();
       });
 
-    if (!this.file) return root.child(this.empty(t));
-    if (this.error && !this.model?.shapes?.length) return root.child(this.problem(t));
-    if (!this.model || !this.cam || !this.size) return root;
+    if (!this.file) return root.child(canvas.child(this.empty(t)));
+    if (this.error && !this.model?.shapes?.length) return root.child(canvas.child(this.problem(t)));
+    if (!this.model || !this.cam || !this.size) return root.child(canvas);
 
+    const selection = this.selected ? { id: this.selected, related: this.related } : null;
+    const info = this.selected && !this.panelHidden ? describe(this.model, this.selected) : null;
     return root
-      .when(!!this.drag, (el) => el.cursor_grabbing())
-      .on_scroll_wheel((e, cx) => this.onWheel(e, cx))
-      .on_pinch((e, cx) => this.onPinch(e, cx))
-      .on_mouse_down("left", (e, cx) => this.onMouseDown(e, cx))
-      .on_window_mouse_move((e, cx) => this.onWindowMove(e, cx))
-      .on_window_mouse_up("left", (_e, cx) => {
-        if (this.drag) { this.drag = null; cx.notify(); }
-      })
-      .on_key_down((e, cx) => this.onKey(e, cx))
-      .children(drawDiagram(this.model, this.cam, this.size, t))
-      .child(this.toolbar(t));
+      .child(canvas
+        .when(!!this.drag?.moved, (el) => el.cursor_grabbing())
+        .on_scroll_wheel((e, cx) => this.onWheel(e, cx))
+        .on_pinch((e, cx) => this.onPinch(e, cx))
+        .on_mouse_down("left", (e, cx) => this.onMouseDown(e, cx))
+        .on_window_mouse_move((e, cx) => this.onWindowMove(e, cx))
+        .on_window_mouse_up("left", (_e, cx) => { if (this.drag) this.onMouseUp(cx); })
+        .children(drawDiagram(this.model, this.cam, this.size, t, selection))
+        .child(this.toolbar(t)))
+      .when(!!info, (el) => el.child(this.panel(info, t)));
+  }
+
+  onResize(e, cx) {
+    const r = this.resizing;
+    if (!r) return;
+    if (e.pressed_button !== "left") { this.resizing = null; cx.notify(); return; }
+    const total = (this.size?.width ?? 0) + this.panelWidth;
+    // Leave the diagram at least 200 px.
+    const max = Math.max(PANEL_MIN, Math.min(PANEL_MAX, total - 200));
+    this.panelWidth = Math.round(Math.min(max, Math.max(PANEL_MIN, r.w - (e.position.x - r.x) / this.zoom())));
+    cx.notify();
+  }
+
+  panel(info, t) {
+    const link = (id, label, key) => div().id(key).min_w(0).truncate().tooltip(label).text_color(t.accent).cursor_pointer()
+      .hover((s) => s.underline())
+      .on_click((_e, cx) => { this.reveal(id); cx.notify(); })
+      .child(label);
+    const section = (title, body) => v_flex().gap(6).pt(12).mt(12).border_t(1).border_color(t.border)
+      .child(div().text_size(11).text_color(t.muted).child(title.toUpperCase()))
+      .child(body);
+    // The label column fits its longest label, up to 40% of the panel; text that
+    // doesn't fit ends in … with the whole of it on hover.
+    const labelWidth = (labels) => Math.min(Math.max(...labels.map((l) => l.length), 2) * 7 + 4, this.panelWidth * 0.4);
+    let labelW = 0;
+    const row = (label, value, key) => h_flex().gap(8).w_full()
+      .child(div().id(`${key}-label`).w(labelW).flex_none().min_w(0).truncate().tooltip(label).text_color(t.muted).child(label))
+      .child(typeof value === "string"
+        ? div().id(key).flex_1().min_w(0).truncate().tooltip(value).child(value)
+        : div().id(key).flex_1().min_w(0).flex().child(value));
+    const flows = (list, key) => v_flex().gap(4).children(list.map((f, i) => link(f.id, f.label, `${key}-${i}`)));
+
+    const header = v_flex().gap(4).p(12).pb(10).border_b(1).border_color(t.border)
+      .child(h_flex().justify_between().items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted).child(info.type.toUpperCase()))
+        .child(div().id("panel-close").px(6).rounded(4).cursor_pointer().text_color(t.muted)
+          .hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => { this.select(null); cx.notify(); })
+          .child("×")))
+      .when(!!info.name, (el) => el.child(div().id("panel-name").min_w(0).truncate().tooltip(info.name).text_size(15).font_semibold().child(info.name)))
+      .child(TextView.markdown(`panel-id-${info.id}`, escapeMarkdown(info.id)).selectable(true)
+        .text_size(12).text_color(t.muted));
+
+    let body = v_flex().p(12).pt(0).text_size(13).w_full().overflow_hidden();
+    if (info.fields.length) {
+      labelW = labelWidth(info.fields.map((f) => f.label));
+      body = body.child(v_flex().gap(6).pt(12).children(info.fields.map((f, i) =>
+        row(f.label, f.ref ? link(f.ref, f.value, `field-link-${i}`) : f.value, `field-${i}`))));
+    }
+    if (info.documentation) {
+      body = body.child(section("Documentation", TextView.markdown(`doc-${info.id}`, info.documentation).text_size(13)));
+    }
+    if (info.incoming.length) body = body.child(section(`Incoming (${info.incoming.length})`, flows(info.incoming, "in")));
+    if (info.outgoing.length) body = body.child(section(`Outgoing (${info.outgoing.length})`, flows(info.outgoing, "out")));
+    if (info.extensions.length) {
+      labelW = labelWidth(info.extensions.map((x) => x.label));
+      body = body.child(section("Extensions", v_flex().gap(6).children(info.extensions.map((x, i) =>
+        row(x.label, x.value || x.kind, `ext-${i}`)))));
+    }
+    labelW = labelWidth(info.attrs.map(([k]) => k));
+    body = body.child(section("All attributes", v_flex().gap(6)
+      .child(div().id("attrs-toggle").text_color(t.accent).cursor_pointer()
+        .on_click((_e, cx) => { this.showAttrs = !this.showAttrs; cx.notify(); })
+        .child(this.showAttrs ? "Hide" : `Show ${info.attrs.length}`))
+      .when(this.showAttrs, (el) => el.children(info.attrs.map(([k, v], i) => row(k, v, `attr-${i}`))))));
+
+    const handle = div().id("panel-resize").absolute().left(0).top(0).h_full().w(5).cursor_col_resize()
+      .hover((s) => s.bg(t.accent))
+      .when(!!this.resizing, (el) => el.bg(t.accent))
+      .on_mouse_down("left", (e, cx) => {
+        cx.stop_propagation();
+        this.resizing = { x: e.position.x, w: this.panelWidth };
+        cx.notify();
+      });
+    return v_flex().id("inspector").relative().w(this.panelWidth).flex_none().h_full().overflow_hidden()
+      .bg(t.chrome).border_l(1).border_color(t.border)
+      .child(header)
+      .child(v_flex().id("inspector-body").flex_1().min_h(0).overflow_y_scrollbar().child(body))
+      .child(handle);
   }
 
   toolbar(t) {

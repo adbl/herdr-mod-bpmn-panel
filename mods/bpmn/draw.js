@@ -18,7 +18,7 @@ function circle(b, cx, cy, r) {
 /** Points given as fractions of a `w` × `h` box. */
 const frac = (pts, w, h = w) => pts.map(([x, y]) => [x * w, y * h]);
 
-export function drawDiagram(model, cam, view, t) {
+export function drawDiagram(model, cam, view, t, selection = null) {
   const { s, tx, ty } = cam;
   const X = (x) => x * s + tx;
   const Y = (y) => y * s + ty;
@@ -57,7 +57,8 @@ export function drawDiagram(model, cam, view, t) {
     }
   }
 
-  return [...below, ...edges(model.edges, X, Y, ctx, onScreen), ...above, ...labels];
+  const marks = selection ? highlight(model, selection, X, Y, ctx) : [];
+  return [...below, ...edges(model.edges, X, Y, ctx, onScreen), ...above, ...marks, ...labels];
 }
 
 const isContainer = (sh) => sh.kind === "pool" || sh.kind === "lane" || sh.kind === "group" || (sh.kind === "subprocess" && sh.expanded);
@@ -380,5 +381,44 @@ function edges(list, X, Y, ctx, onScreen) {
   const out = [];
   for (const st of Object.values(styles)) if (st.n) out.push(layer(st.b.build(), st.color));
   if (headCount) out.push(layer(heads.build(), ctx.line));
+  return out;
+}
+
+const translucent = (color, alpha) => (/^#[0-9a-fA-F]{6}$/.test(color) ? color + alpha : color);
+
+// The selected element in the accent colour, and its flows in a lighter one.
+function highlight(model, { id, related }, X, Y, ctx) {
+  const { s, t } = ctx;
+  const out = [];
+  const polyline = (b, e) => {
+    b = b.move_to(X(e.points[0].x), Y(e.points[0].y));
+    for (const p of e.points.slice(1)) b = b.line_to(X(p.x), Y(p.y));
+    return b;
+  };
+
+  let near = PathBuilder.stroke(ctx.sw + 1.5);
+  let nearCount = 0;
+  for (const e of model.edges) {
+    if (e.id !== id && related.has(e.id)) { near = polyline(near, e); nearCount++; }
+  }
+  if (nearCount) out.push(layer(near.build(), translucent(t.accent, "88")));
+
+  const edge = model.edges.find((e) => e.id === id);
+  if (edge) {
+    out.push(layer(polyline(PathBuilder.stroke(ctx.sw + 2), edge).build(), t.accent));
+    return out;
+  }
+  const sh = model.shapes.find((x) => x.id === id);
+  if (!sh) return out;
+  const pad = 4;
+  const b = { x: X(sh.x) - pad, y: Y(sh.y) - pad, w: sh.w * s + 2 * pad, h: sh.h * s + 2 * pad };
+  const w = 2.5;
+  if (sh.kind === "gateway") {
+    const diamond = [["50%", "0%"], ["100%", "50%"], ["50%", "100%"], ["0%", "50%"]];
+    out.push(boxed(PathBuilder.stroke(w).add_polygon(diamond, true).build(), t.accent, b.w, b.h, b.x, b.y));
+  } else {
+    const radius = sh.kind === "event" ? b.w / 2 : sh.kind === "task" || sh.kind === "subprocess" ? 10 * s + pad : 2;
+    out.push(div().id("selection").absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(radius).border(w).border_color(t.accent));
+  }
   return out;
 }

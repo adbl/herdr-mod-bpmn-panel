@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
   <bpmn:message id="Message_paid" name="payment-received" />
   <bpmn:escalation id="Escalation_out" name="out-of-stock" escalationCode="out-of-stock" />
   <bpmn:collaboration id="Collaboration_1">
@@ -41,7 +41,13 @@
       <bpmn:outgoing>f5</bpmn:outgoing>
       <bpmn:multiInstanceLoopCharacteristics isSequential="true" />
     </bpmn:callActivity>
-    <bpmn:serviceTask id="ship" name="Ship parcel">
+    <bpmn:serviceTask id="ship" name="Ship parcel" camunda:type="external" camunda:topic="ship-parcel">
+      <bpmn:documentation>Books the **cheapest** carrier.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="carrier" value="any" />
+        </camunda:properties>
+      </bpmn:extensionElements>
       <bpmn:incoming>f5</bpmn:incoming>
       <bpmn:outgoing>f6</bpmn:outgoing>
       <bpmn:dataOutputAssociation id="doa1">
@@ -59,7 +65,9 @@
     <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="review" />
     <bpmn:sequenceFlow id="f2" sourceRef="review" targetRef="in-stock" />
     <bpmn:sequenceFlow id="f3" name="yes" sourceRef="in-stock" targetRef="pick-items" />
-    <bpmn:sequenceFlow id="f4" name="no" sourceRef="in-stock" targetRef="out-of-stock" />
+    <bpmn:sequenceFlow id="f4" name="no" sourceRef="in-stock" targetRef="out-of-stock">
+      <bpmn:conditionExpression>${!inStock}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="f5" sourceRef="pick-items" targetRef="ship" />
     <bpmn:sequenceFlow id="f6" sourceRef="ship" targetRef="done" />
     <bpmn:textAnnotation id="note">
