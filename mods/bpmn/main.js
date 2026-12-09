@@ -15,6 +15,11 @@ const PANEL_MIN = 180;
 const PANEL_MAX = 600;
 // Shared so every viewer opens its panel at the width last dragged to.
 const WIDTH_KEY = "bpmn.panelWidth";
+const HEIGHT_KEY = "bpmn.panelHeight";
+const DOCK_KEY = "bpmn.panelDock";
+const PANEL_HEIGHT_SHARE = 0.2;
+const PANEL_MIN_HEIGHT = 110;
+const BOTTOM_HEADER_WIDTH = 220;
 
 const escapeMarkdown = (text) => text.replace(/[\\`*_{}\[\]()#+\-.!|<>~]/g, "\\$&");
 // A press that moves less than this (window px) is a click, not a pan.
@@ -39,6 +44,8 @@ export default class BpmnViewer extends View {
     this.panelHidden = false;
     this.showAttrs = false;
     this.panelWidth = Number(shared(WIDTH_KEY)) || PANEL_WIDTH;
+    this.panelHeight = Number(shared(HEIGHT_KEY)) || null;
+    this.rootSize = null;
     this.resizing = null;
     this.watch = null;
     this.closed = false;
@@ -304,6 +311,7 @@ export default class BpmnViewer extends View {
       case "o": this.pick(cx); break;
       case "tab": this.step(1); break;
       case "shift-tab": this.step(-1); break;
+      case "d": this.toggleDock(); break;
       case "i": this.panelHidden = !this.panelHidden; break;
       case "escape":
         if (!this.selected) return;
@@ -319,15 +327,18 @@ export default class BpmnViewer extends View {
 
   render() {
     const t = theme();
-    const root = h_flex().id("root").size_full().overflow_hidden().bg(t.background).text_color(t.foreground)
+    const root = v_flex().id("root").size_full().overflow_hidden().bg(t.background).text_color(t.foreground)
       .track_focus(this.focus)
       .on_key_down((e, cx) => this.onKey(e, cx))
-      .when(!!this.resizing, (el) => el.cursor_col_resize())
+      .on_size_change((size, cx) => { this.rootSize = size; cx.notify(); })
+      .when(this.resizing?.axis === "x", (el) => el.cursor_col_resize())
+      .when(this.resizing?.axis === "y", (el) => el.cursor_row_resize())
       .on_window_mouse_move((e, cx) => this.onResize(e, cx))
       .on_window_mouse_up("left", (_e, cx) => {
         if (!this.resizing) return;
+        if (this.resizing.axis === "x") setShared(WIDTH_KEY, this.panelWidth);
+        else setShared(HEIGHT_KEY, this.panelHeight);
         this.resizing = null;
-        setShared(WIDTH_KEY, this.panelWidth);
         cx.notify();
       });
     const canvas = div().id("canvas").relative().flex_1().h_full().overflow_hidden()
@@ -335,107 +346,179 @@ export default class BpmnViewer extends View {
         const first = !this.size;
         this.size = size;
         if (first || !this.cam) { this.fit(); this.openOnSelection(); }
-        // The panel opening narrows the canvas; don't leave the selection under it.
+        // The panel opening shrinks the canvas; don't leave the selection under it.
         else if (this.selected) this.keepVisible(this.selected);
         cx.notify();
       });
+    const area = (...kids) => h_flex().id("area").flex_1().min_h(0).w_full().children(kids);
 
-    if (!this.file) return root.child(canvas.child(this.empty(t)));
-    if (this.error && !this.model?.shapes?.length) return root.child(canvas.child(this.problem(t)));
-    if (!this.model || !this.cam || !this.size) return root.child(canvas);
+    if (!this.file) return root.child(area(canvas.child(this.empty(t))));
+    if (this.error && !this.model?.shapes?.length) return root.child(area(canvas.child(this.problem(t))));
+    if (!this.model || !this.cam || !this.size) return root.child(area(canvas));
 
     const selection = this.selected ? { id: this.selected, related: this.related } : null;
     const info = this.selected && !this.panelHidden ? describe(this.model, this.selected) : null;
+    const bottom = this.dock() === "bottom";
+    const diagram = canvas
+      .when(!!this.drag?.moved, (el) => el.cursor_grabbing())
+      .on_scroll_wheel((e, cx) => this.onWheel(e, cx))
+      .on_pinch((e, cx) => this.onPinch(e, cx))
+      .on_mouse_down("left", (e, cx) => this.onMouseDown(e, cx))
+      .on_window_mouse_move((e, cx) => this.onWindowMove(e, cx))
+      .on_window_mouse_up("left", (_e, cx) => { if (this.drag) this.onMouseUp(cx); })
+      .children(drawDiagram(this.model, this.cam, this.size, t, selection))
+      .child(this.toolbar(t));
     return root
-      .child(canvas
-        .when(!!this.drag?.moved, (el) => el.cursor_grabbing())
-        .on_scroll_wheel((e, cx) => this.onWheel(e, cx))
-        .on_pinch((e, cx) => this.onPinch(e, cx))
-        .on_mouse_down("left", (e, cx) => this.onMouseDown(e, cx))
-        .on_window_mouse_move((e, cx) => this.onWindowMove(e, cx))
-        .on_window_mouse_up("left", (_e, cx) => { if (this.drag) this.onMouseUp(cx); })
-        .children(drawDiagram(this.model, this.cam, this.size, t, selection))
-        .child(this.toolbar(t)))
-      .when(!!info, (el) => el.child(this.panel(info, t)));
+      .child(info && !bottom ? area(diagram, this.sidePanel(info, t)) : area(diagram))
+      .when(!!info && bottom, (el) => el.child(this.bottomPanel(info, t)));
+  }
+
+  dock() {
+    return shared(DOCK_KEY) === "right" ? "right" : "bottom";
+  }
+
+  toggleDock() {
+    setShared(DOCK_KEY, this.dock() === "bottom" ? "right" : "bottom");
+  }
+
+  /** The bottom panel's height: the last one dragged to, else a share of the viewer. */
+  height() {
+    if (this.panelHeight) return this.panelHeight;
+    const total = this.rootSize?.height ?? 0;
+    return Math.max(PANEL_MIN_HEIGHT, Math.round(total * PANEL_HEIGHT_SHARE));
   }
 
   onResize(e, cx) {
     const r = this.resizing;
     if (!r) return;
     if (e.pressed_button !== "left") { this.resizing = null; cx.notify(); return; }
-    const total = (this.size?.width ?? 0) + this.panelWidth;
-    // Leave the diagram at least 200 px.
-    const max = Math.max(PANEL_MIN, Math.min(PANEL_MAX, total - 200));
-    this.panelWidth = Math.round(Math.min(max, Math.max(PANEL_MIN, r.w - (e.position.x - r.x) / this.zoom())));
+    const z = this.zoom();
+    if (r.axis === "x") {
+      const total = (this.size?.width ?? 0) + this.panelWidth;
+      // Leave the diagram at least 200 px.
+      const max = Math.max(PANEL_MIN, Math.min(PANEL_MAX, total - 200));
+      this.panelWidth = Math.round(Math.min(max, Math.max(PANEL_MIN, r.size - (e.position.x - r.start) / z)));
+    } else {
+      const total = this.rootSize?.height ?? 0;
+      const max = Math.max(PANEL_MIN_HEIGHT, total - 150);
+      this.panelHeight = Math.round(Math.min(max, Math.max(PANEL_MIN_HEIGHT, r.size - (e.position.y - r.start) / z)));
+    }
     cx.notify();
   }
 
-  panel(info, t) {
-    const link = (id, label, key) => div().id(key).min_w(0).truncate().tooltip(label).text_color(t.accent).cursor_pointer()
+  // The pieces both panel layouts are made of.
+  parts(info, t, labelCap) {
+    const link = (id, label, key) => div().id(key).min_w(0).whitespace_normal().text_color(t.accent).cursor_pointer()
       .hover((s) => s.underline())
       .on_click((_e, cx) => { this.reveal(id); cx.notify(); })
       .child(label);
-    const section = (title, body) => v_flex().gap(6).pt(12).mt(12).border_t(1).border_color(t.border)
-      .child(div().text_size(11).text_color(t.muted).child(title.toUpperCase()))
-      .child(body);
-    // The label column fits its longest label, up to 40% of the panel; text that
-    // doesn't fit ends in … with the whole of it on hover.
-    const labelWidth = (labels) => Math.min(Math.max(...labels.map((l) => l.length), 2) * 7 + 4, this.panelWidth * 0.4);
-    let labelW = 0;
-    const row = (label, value, key) => h_flex().gap(8).w_full()
-      .child(div().id(`${key}-label`).w(labelW).flex_none().min_w(0).truncate().tooltip(label).text_color(t.muted).child(label))
-      .child(typeof value === "string"
-        ? div().id(key).flex_1().min_w(0).truncate().tooltip(value).child(value)
-        : div().id(key).flex_1().min_w(0).flex().child(value));
+    // The label column fits its longest label, up to `labelCap`; longer text wraps.
+    const labelWidth = (labels) => Math.min(Math.max(...labels.map((l) => l.length), 2) * 8 + 6, labelCap);
+    const rows = (pairs, key) => {
+      const w = labelWidth(pairs.map(([l]) => l));
+      return v_flex().gap(6).w_full().children(pairs.map(([label, value], i) => h_flex().gap(8).w_full()
+        .child(div().id(`${key}-${i}-label`).w(w).flex_none().min_w(0).whitespace_normal().text_color(t.muted).child(label))
+        .child(typeof value === "string"
+          ? div().id(`${key}-${i}`).flex_1().min_w(0).whitespace_normal().child(value)
+          : div().id(`${key}-${i}`).flex_1().min_w(0).flex().child(value))));
+    };
+    const title = (text) => div().text_size(11).text_color(t.muted).child(text.toUpperCase());
     const flows = (list, key) => v_flex().gap(4).children(list.map((f, i) => link(f.id, f.label, `${key}-${i}`)));
+    const bottom = this.dock() === "bottom";
+    const button = (id, label, tip, action) => div().id(id).flex_none().px(6).rounded(4).cursor_pointer().text_color(t.muted)
+      .tooltip(tip).hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { action(); cx.notify(); })
+      .child(label);
 
-    const header = v_flex().gap(4).p(12).pb(10).border_b(1).border_color(t.border)
-      .child(h_flex().justify_between().items_center()
+    return {
+      title,
+      type: h_flex().gap(2).items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted).child(info.type.toUpperCase()))
-        .child(div().id("panel-close").px(6).rounded(4).cursor_pointer().text_color(t.muted)
-          .hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) => { this.select(null); cx.notify(); })
-          .child("×")))
-      .when(!!info.name, (el) => el.child(div().id("panel-name").min_w(0).truncate().tooltip(info.name).text_size(15).font_semibold().child(info.name)))
-      .child(TextView.markdown(`panel-id-${info.id}`, escapeMarkdown(info.id)).selectable(true)
-        .text_size(12).text_color(t.muted));
-
-    let body = v_flex().p(12).pt(0).text_size(13).w_full().overflow_hidden();
-    if (info.fields.length) {
-      labelW = labelWidth(info.fields.map((f) => f.label));
-      body = body.child(v_flex().gap(6).pt(12).children(info.fields.map((f, i) =>
-        row(f.label, f.ref ? link(f.ref, f.value, `field-link-${i}`) : f.value, `field-${i}`))));
-    }
-    if (info.documentation) {
-      body = body.child(section("Documentation", TextView.markdown(`doc-${info.id}`, info.documentation).text_size(13)));
-    }
-    if (info.incoming.length) body = body.child(section(`Incoming (${info.incoming.length})`, flows(info.incoming, "in")));
-    if (info.outgoing.length) body = body.child(section(`Outgoing (${info.outgoing.length})`, flows(info.outgoing, "out")));
-    if (info.extensions.length) {
-      labelW = labelWidth(info.extensions.map((x) => x.label));
-      body = body.child(section("Extensions", v_flex().gap(6).children(info.extensions.map((x, i) =>
-        row(x.label, x.value || x.kind, `ext-${i}`)))));
-    }
-    labelW = labelWidth(info.attrs.map(([k]) => k));
-    body = body.child(section("All attributes", v_flex().gap(6)
-      .child(div().id("attrs-toggle").text_color(t.accent).cursor_pointer()
+        .child(button("panel-dock", bottom ? "→" : "↓", bottom ? "Dock on the right (d)" : "Dock at the bottom (d)", () => this.toggleDock()))
+        .child(button("panel-close", "×", "Close (Esc)", () => this.select(null))),
+      name: info.name ? div().id("panel-name").min_w(0).whitespace_normal().text_size(15).font_semibold().child(info.name) : null,
+      id: TextView.markdown(`panel-id-${info.id}`, escapeMarkdown(info.id)).selectable(true).text_size(12).text_color(t.muted),
+      details: info.fields.length
+        ? rows(info.fields.map((f, i) => [f.label, f.ref ? link(f.ref, f.value, `field-link-${i}`) : f.value]), "field")
+        : null,
+      documentation: info.documentation ? TextView.markdown(`doc-${info.id}`, info.documentation).text_size(13) : null,
+      incoming: info.incoming.length ? flows(info.incoming, "in") : null,
+      outgoing: info.outgoing.length ? flows(info.outgoing, "out") : null,
+      extensions: info.extensions.length ? rows(info.extensions.map((x) => [x.label, x.value || x.kind]), "ext") : null,
+      attrsToggle: div().id("attrs-toggle").text_color(t.accent).cursor_pointer()
         .on_click((_e, cx) => { this.showAttrs = !this.showAttrs; cx.notify(); })
-        .child(this.showAttrs ? "Hide" : `Show ${info.attrs.length}`))
-      .when(this.showAttrs, (el) => el.children(info.attrs.map(([k, v], i) => row(k, v, `attr-${i}`))))));
+        .child(this.showAttrs ? "Hide attributes" : `Show attributes (${info.attrs.length})`),
+      attrRows: this.showAttrs ? rows(info.attrs, "attr") : null,
+    };
+  }
 
-    const handle = div().id("panel-resize").absolute().left(0).top(0).h_full().w(5).cursor_col_resize()
+  resizeHandle(axis, t) {
+    const base = div().id("panel-resize").absolute().left(0).top(0);
+    const sized = axis === "x" ? base.h_full().w(5).cursor_col_resize() : base.w_full().h(5).cursor_row_resize();
+    return sized
       .hover((s) => s.bg(t.accent))
-      .when(!!this.resizing, (el) => el.bg(t.accent))
+      .when(this.resizing?.axis === axis, (el) => el.bg(t.accent))
       .on_mouse_down("left", (e, cx) => {
         cx.stop_propagation();
-        this.resizing = { x: e.position.x, w: this.panelWidth };
+        this.resizing = axis === "x"
+          ? { axis, start: e.position.x, size: this.panelWidth }
+          : { axis, start: e.position.y, size: this.height() };
         cx.notify();
       });
+  }
+
+  sidePanel(info, t) {
+    const p = this.parts(info, t, this.panelWidth * 0.4);
+    const section = (title, body) => v_flex().gap(6).pt(12).mt(12).border_t(1).border_color(t.border).child(p.title(title)).child(body);
+    const header = v_flex().gap(4).p(12).pb(10).border_b(1).border_color(t.border)
+      .child(p.type).when(!!p.name, (el) => el.child(p.name)).child(p.id);
+    let body = v_flex().p(12).pt(0).text_size(13).w_full().overflow_hidden();
+    if (p.details) body = body.child(div().pt(12).child(p.details));
+    if (p.documentation) body = body.child(section("Documentation", p.documentation));
+    if (p.incoming) body = body.child(section(`Incoming (${info.incoming.length})`, p.incoming));
+    if (p.outgoing) body = body.child(section(`Outgoing (${info.outgoing.length})`, p.outgoing));
+    if (p.extensions) body = body.child(section("Extensions", p.extensions));
+    body = body.child(section("All attributes", v_flex().gap(6).child(p.attrsToggle).when(!!p.attrRows, (el) => el.child(p.attrRows))));
     return v_flex().id("inspector").relative().w(this.panelWidth).flex_none().h_full().overflow_hidden()
       .bg(t.chrome).border_l(1).border_color(t.border)
       .child(header)
       .child(v_flex().id("inspector-body").flex_1().min_h(0).overflow_y_scrollbar().child(body))
-      .child(handle);
+      .child(this.resizeHandle("x", t));
+  }
+
+  // At the bottom, sections sit side by side: the diagram reads left to right,
+  // so the panel takes height rather than width.
+  bottomPanel(info, t) {
+    const width = this.rootSize?.width ?? 800;
+    // The name column gives way to the sections in a narrow viewer.
+    const headerWidth = Math.round(Math.min(BOTTOM_HEADER_WIDTH, Math.max(140, width * 0.22)));
+    const columns = [];
+    const add = (title, ...bodies) => {
+      const kids = bodies.filter(Boolean);
+      if (kids.length) columns.push({ title, kids });
+    };
+    const count = 1 + [info.fields.length, info.documentation, info.incoming.length || info.outgoing.length, info.extensions.length, this.showAttrs].filter(Boolean).length;
+    const p = this.parts(info, t, Math.max(60, ((width - headerWidth) / Math.max(1, count - 1)) * 0.4));
+    add("Details", p.details);
+    add("Documentation", p.documentation);
+    const flowGroup = (label, list, el) => el && v_flex().gap(4).child(div().text_color(t.muted).child(`${label} (${list.length})`)).child(el);
+    add("Connections", flowGroup("Incoming", info.incoming, p.incoming), flowGroup("Outgoing", info.outgoing, p.outgoing));
+    add("Extensions", p.extensions);
+    // Folded away by default, so it takes no width until asked for.
+    add("Attributes", p.attrRows);
+
+    const header = v_flex().id("inspector-header").w(headerWidth).flex_none().h_full().gap(4).p(12)
+      .border_r(1).border_color(t.border).overflow_hidden()
+      .child(p.type).when(!!p.name, (el) => el.child(p.name)).child(p.id)
+      .child(div().pt(6).child(p.attrsToggle));
+    const cols = columns.map((c, i) => v_flex().id(`inspector-col-${i}`).flex_1().min_w(0).h_full().overflow_y_scrollbar()
+      .when(i < columns.length - 1, (el) => el.border_r(1).border_color(t.border))
+      .child(v_flex().gap(8).p(12).w_full().overflow_hidden().child(p.title(c.title)).children(c.kids)));
+    return h_flex().id("inspector").relative().w_full().h(this.height()).flex_none().overflow_hidden()
+      .bg(t.chrome).border_t(1).border_color(t.border).text_size(13)
+      .child(header)
+      .children(cols)
+      .child(this.resizeHandle("y", t));
   }
 
   toolbar(t) {
