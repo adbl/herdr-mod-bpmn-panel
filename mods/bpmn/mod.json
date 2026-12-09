@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "BPMN",
+  "focusable": true,
+  "palette": [
+    { "title": "BPMN: open diagram beside this pane", "command": "pane.split", "args": { "direction": "right", "mod": "bpmn" }, "words": "bpmn diagram process camunda" },
+    { "title": "BPMN: fit diagram", "when": "focused", "command": "bpmn.fit", "words": "bpmn zoom fit" },
+    { "title": "BPMN: zoom in", "when": "focused", "command": "bpmn.zoom_in", "words": "bpmn zoom bigger" },
+    { "title": "BPMN: zoom out", "when": "focused", "command": "bpmn.zoom_out", "words": "bpmn zoom smaller" },
+    { "title": "BPMN: reload diagram", "when": "focused", "command": "bpmn.reload", "words": "bpmn refresh read again" },
+    { "title": "BPMN: open another file", "when": "focused", "command": "bpmn.open", "words": "bpmn file pick" }
+  ]
+}
