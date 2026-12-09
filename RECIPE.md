@@ -29,8 +29,8 @@ terminal, or running `bpmn-view <file>`, opens it beside that terminal.
   - sequence flows as lines with filled arrowheads, default flows with a slash,
     message flows dashed, associations dotted;
   - names of events, gateways, data and flows at the file's label positions.
-  Lines scale with zoom between 1 and 3 px. Text is hidden below about 41%,
-  when an 11 px label would be under 4.5 px.
+  Lines scale with zoom between 1 and 3 px. Text is hidden below about 18%,
+  when an 11 px label would be under 2 px.
 - **Toolbar**, floating 8 px from the top right: file name (`muted`, at most
   220 px), any reload error in `blocked`, then `−`, the zoom as a percentage,
   `+` and `Fit`, on `popover` with a `border` outline, 12 px text.
@@ -91,7 +91,9 @@ terminal, or running `bpmn-view <file>`, opens it beside that terminal.
 - One mod, `mods/bpmn-panel`, `place: "none"`, `focusable: true`, opened as a pane
   with `pane.split {direction: "right", mod: "bpmn-panel", props: {file, select?}}`
   or `tab.new {mod: "bpmn-panel", props}`. Props: `file` (absolute path), `select`
-  (an element id).
+  (an element id), `on` (the machine to read the file on; set by `link.js` for
+  remote terminals). The pane header shows "BPMN": `render` renames each unnamed
+  `bpmn-panel` pane from `panes()` with `pane.rename`.
 - `xml.js`: a small XML parser keeping each element's name, attributes, text
   and children. `model.js`: shapes and edges from `BPMNShape`/`BPMNEdge` joined
   to their semantic elements, with kinds, event definitions, markers, labels
@@ -121,11 +123,14 @@ terminal, or running `bpmn-view <file>`, opens it beside that terminal.
   `HC_TERMINAL_ID` is set.
 - Palette entries in `mod.json` for opening a diagram and for each mod command.
 - `icons/`: Lucide `x`, `panel-right`, `panel-bottom` and `braces`, drawn with
-  `svg()` in the text color.
+  `svg()` in the text color. Lucide is ISC-licensed; keep
+  `icons/LICENSE-lucide.txt` next to them.
 
 ## Watch out
 
 - Pane props arrive through `props()` from `herdr`, not `init`'s argument.
+- A mod pane's header shows the mod's folder name, not `mod.json`'s `title`,
+  unless the pane is named. Renaming a viewer back to "" gets it "BPMN" again.
 - Event positions and `on_size_change` sizes are window px: divide by
   `settings().zoom` before mixing them with diagram coordinates.
 - Camunda puts external-task topics on `messageEventDefinition` for message

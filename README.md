@@ -17,6 +17,13 @@ cp -R herdr-mod-bpmn-panel/mods/bpmn-panel ~/.config/herdr-app/mods/
 
 To update, `git pull` in the clone and copy the folder again.
 
+## What it touches
+
+The viewer reads the `.bpmn` file it shows and watches that file's folder for
+saves; for a terminal on another machine it reads the file there. It makes no
+network requests and runs no programs. The optional `bpmn-view` script (below)
+runs `herdr-app` and `python3`.
+
 ## Open a diagram
 
 - Cmd-click (Ctrl-click on Linux and Windows) a `.bpmn` path in a terminal.
