@@ -15,9 +15,9 @@ const PANEL_WIDTH_SHARE = 0.2;
 const PANEL_MIN = 220;
 const PANEL_MAX = 600;
 // Shared so every viewer opens its panel at the width last dragged to.
-const WIDTH_KEY = "bpmn.panelWidth";
-const HEIGHT_KEY = "bpmn.panelHeight";
-const DOCK_KEY = "bpmn.panelDock";
+const WIDTH_KEY = "bpmn-panel.panelWidth";
+const HEIGHT_KEY = "bpmn-panel.panelHeight";
+const DOCK_KEY = "bpmn-panel.panelDock";
 const PANEL_HEIGHT_SHARE = 0.15;
 const PANEL_MIN_HEIGHT = 110;
 const BOTTOM_HEADER_WIDTH = 220;
@@ -469,7 +469,7 @@ export default class BpmnViewer extends View {
       .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected))
       .tooltip(tip).hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => { cx.stop_propagation(); action(); cx.notify(); })
-      .child(svg(`mods/bpmn/icons/${icon}.svg`).size(14));
+      .child(svg(`mods/bpmn-panel/icons/${icon}.svg`).size(14));
 
     return {
       title,

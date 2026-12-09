@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseXml } from "../mods/bpmn/xml.js";
-import { buildModel } from "../mods/bpmn/model.js";
-import { hitTest } from "../mods/bpmn/hit.js";
-import { describe, typeLabel } from "../mods/bpmn/inspect.js";
+import { parseXml } from "../mods/bpmn-panel/xml.js";
+import { buildModel } from "../mods/bpmn-panel/model.js";
+import { hitTest } from "../mods/bpmn-panel/hit.js";
+import { describe, typeLabel } from "../mods/bpmn-panel/inspect.js";
 
 const model = buildModel(parseXml(readFileSync(new URL("./fixtures/order.bpmn", import.meta.url), "utf8")));
 const field = (d, label) => d.fields.find((f) => f.label === label);

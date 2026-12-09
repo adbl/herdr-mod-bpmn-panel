@@ -1,4 +1,4 @@
-# BPMN viewer
+# BPMN panel
 
 A pane that draws a BPMN 2.0 diagram from its `.bpmn` file, in the theme's
 colors, which you can pan and zoom like a map. Clicking an element outlines it,
@@ -6,7 +6,7 @@ highlights its flows and opens an inspector with its type, name, id, Camunda
 details, documentation and connections. Cmd-clicking a `.bpmn` path in a
 terminal, or running `bpmn-view <file>`, opens it beside that terminal.
 
-![BPMN viewer](preview.png)
+![BPMN panel](preview.png)
 
 ## What you see
 
@@ -88,9 +88,9 @@ terminal, or running `bpmn-view <file>`, opens it beside that terminal.
 
 ## Built from
 
-- One mod, `mods/bpmn`, `place: "none"`, `focusable: true`, opened as a pane
-  with `pane.split {direction: "right", mod: "bpmn", props: {file, select?}}`
-  or `tab.new {mod: "bpmn", props}`. Props: `file` (absolute path), `select`
+- One mod, `mods/bpmn-panel`, `place: "none"`, `focusable: true`, opened as a pane
+  with `pane.split {direction: "right", mod: "bpmn-panel", props: {file, select?}}`
+  or `tab.new {mod: "bpmn-panel", props}`. Props: `file` (absolute path), `select`
   (an element id).
 - `xml.js`: a small XML parser keeping each element's name, attributes, text
   and children. `model.js`: shapes and edges from `BPMNShape`/`BPMNEdge` joined
@@ -102,8 +102,8 @@ terminal, or running `bpmn-view <file>`, opens it beside that terminal.
   inspector's content.
 - `main.js` keeps a camera `{s, tx, ty}`; screen = diagram × s + t. Reads
   `props()`, `theme()`, `settings().zoom` (event positions are window px), and
-  `shared`/`setShared` for `bpmn.panelDock`, `bpmn.panelWidth`,
-  `bpmn.panelHeight`. Uses `readTextFile`, `watchFolder` on the file's folder,
+  `shared`/`setShared` for `bpmn-panel.panelDock`, `bpmn-panel.panelWidth`,
+  `bpmn-panel.panelHeight`. Uses `readTextFile`, `watchFolder` on the file's folder,
   `pickFiles`, `nextCommand` for the mod commands (`fit`, `zoom_in`,
   `zoom_out`, `reload`, `open`, `select_next`, `select_prev`, `reset_panel`,
   `toggle_dock`, `focus`), `TextView.markdown` for documentation and the
@@ -146,7 +146,7 @@ terminal, or running `bpmn-view <file>`, opens it beside that terminal.
 
 ## Done when
 
-- `herdr-app check mods/bpmn` passes, and `node --test` passes on the fixture.
+- `herdr-app check mods/bpmn-panel` passes, and `node --test` passes on the fixture.
 - Opening `test/fixtures/order.bpmn` shows the pool with two lanes, a message
   start event, a user task with a non-interrupting timer, a gateway with `yes`
   and `no` flows, a multi-instance call activity (thick border), a service task writing to a data

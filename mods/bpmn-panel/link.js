@@ -19,7 +19,7 @@ export function handleLink({ link, source }) {
 
   const props = on ? { file, on } : { file };
   // A terminal shown outside a tab has no pane to split beside.
-  if (source.pane) run("pane.split", { pane: source.pane, direction: "right", mod: "bpmn", props });
-  else run("tab.new", { name: file.replace(/^.*[\\/]/, ""), mod: "bpmn", props });
+  if (source.pane) run("pane.split", { pane: source.pane, direction: "right", mod: "bpmn-panel", props });
+  else run("tab.new", { name: file.replace(/^.*[\\/]/, ""), mod: "bpmn-panel", props });
   return "handled";
 }

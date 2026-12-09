@@ -1,4 +1,4 @@
-# herdr-mod-bpmn
+# herdr-mod-bpmn-panel
 
 A [Herdr](https://herdr.dev) mod for viewing BPMN 2.0 diagrams, with zoom, pan
 and an inspector for each element's details.
@@ -7,12 +7,12 @@ and an inspector for each element's details.
 
 ## Install
 
-Copy `mods/bpmn` into your Herdr home's `mods/` folder. Herdr loads it
+Copy `mods/bpmn-panel` into your Herdr home's `mods/` folder. Herdr loads it
 without a restart:
 
 ```sh
-git clone https://github.com/adbl/herdr-mod-bpmn
-cp -R herdr-mod-bpmn/mods/bpmn ~/.config/herdr-app/mods/
+git clone https://github.com/adbl/herdr-mod-bpmn-panel
+cp -R herdr-mod-bpmn-panel/mods/bpmn-panel ~/.config/herdr-app/mods/
 ```
 
 To update, `git pull` in the clone and copy the folder again.
@@ -34,12 +34,12 @@ the right, `i` hides it.
 
 ## `bpmn-view`
 
-`mods/bpmn/bpmn-view` opens a diagram from the command line. It's a shell
+`mods/bpmn-panel/bpmn-view` opens a diagram from the command line. It's a shell
 script for macOS and Linux and needs `python3`. Put it on your `PATH`, for
 example by linking it into a folder that already is:
 
 ```sh
-ln -s ~/.config/herdr-app/mods/bpmn/bpmn-view ~/.local/bin/bpmn-view
+ln -s ~/.config/herdr-app/mods/bpmn-panel/bpmn-view ~/.local/bin/bpmn-view
 ```
 
 ```sh

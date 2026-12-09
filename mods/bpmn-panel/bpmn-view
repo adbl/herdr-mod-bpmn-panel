@@ -1,5 +1,5 @@
 #!/bin/sh
-# Opens a BPMN diagram in Herdr's bpmn viewer and returns.
+# Opens a BPMN diagram in Herdr's BPMN viewer and returns.
 #   bpmn-view <file.bpmn>               split in beside the calling terminal
 #   bpmn-view --tab <file.bpmn>         in a tab of its own
 #   bpmn-view <file.bpmn> --select <id> with that element selected and centred
@@ -33,9 +33,9 @@ if [ "$mode" = tab ]; then
 import json, os, sys
 props = {"file": sys.argv[1]}
 if sys.argv[2]: props["select"] = sys.argv[2]
-print(json.dumps({"mod": "bpmn", "name": os.path.basename(sys.argv[1]), "props": props}))
+print(json.dumps({"mod": "bpmn-panel", "name": os.path.basename(sys.argv[1]), "props": props}))
 ' "$p" "$select") || fail "cannot build the tab arguments"
-  herdr-app do tab.new "$args" >/dev/null || fail "cannot open the bpmn viewer (is the bpmn mod installed?)"
+  herdr-app do tab.new "$args" >/dev/null || fail "cannot open the BPMN viewer (is the bpmn-panel mod installed?)"
   exit 0
 fi
 
@@ -58,6 +58,6 @@ args=$(python3 -c '
 import json, sys
 props = {"file": sys.argv[1]}
 if sys.argv[3]: props["select"] = sys.argv[3]
-print(json.dumps({"pane": sys.argv[2], "direction": "right", "mod": "bpmn", "props": props}))
+print(json.dumps({"pane": sys.argv[2], "direction": "right", "mod": "bpmn-panel", "props": props}))
 ' "$p" "$pane" "$select") || fail "cannot build the split arguments"
-herdr-app do pane.split "$args" >/dev/null || fail "cannot open the bpmn viewer (is the bpmn mod installed?)"
+herdr-app do pane.split "$args" >/dev/null || fail "cannot open the BPMN viewer (is the bpmn-panel mod installed?)"

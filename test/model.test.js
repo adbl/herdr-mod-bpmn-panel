@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { parseXml, walk } from "../mods/bpmn/xml.js";
-import { buildModel } from "../mods/bpmn/model.js";
+import { parseXml, walk } from "../mods/bpmn-panel/xml.js";
+import { buildModel } from "../mods/bpmn-panel/model.js";
 
 const fixture = readFileSync(new URL("./fixtures/order.bpmn", import.meta.url), "utf8");
 

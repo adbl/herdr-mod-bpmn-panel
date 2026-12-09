@@ -1,0 +1,18 @@
+{
+  "place": "none",
+  "title": "BPMN",
+  "focusable": true,
+  "link_handlers": [{ "kind": "file", "pattern": "(?i)\\.bpmn$" }],
+  "palette": [
+    { "title": "BPMN: open diagram beside this pane", "command": "pane.split", "args": { "direction": "right", "mod": "bpmn-panel" }, "words": "bpmn diagram process camunda" },
+    { "title": "BPMN: fit diagram", "when": "focused", "command": "bpmn-panel.fit", "words": "bpmn zoom fit" },
+    { "title": "BPMN: zoom in", "when": "focused", "command": "bpmn-panel.zoom_in", "words": "bpmn zoom bigger" },
+    { "title": "BPMN: zoom out", "when": "focused", "command": "bpmn-panel.zoom_out", "words": "bpmn zoom smaller" },
+    { "title": "BPMN: reload diagram", "when": "focused", "command": "bpmn-panel.reload", "words": "bpmn refresh read again" },
+    { "title": "BPMN: select next element", "when": "focused", "command": "bpmn-panel.select_next", "words": "bpmn inspect select" },
+    { "title": "BPMN: select previous element", "when": "focused", "command": "bpmn-panel.select_prev", "words": "bpmn inspect select" },
+    { "title": "BPMN: reset panel size", "when": "focused", "command": "bpmn-panel.reset_panel", "words": "bpmn inspector width height" },
+    { "title": "BPMN: move panel between bottom and right", "when": "focused", "command": "bpmn-panel.toggle_dock", "words": "bpmn inspector dock" },
+    { "title": "BPMN: open another file", "when": "focused", "command": "bpmn-panel.open", "words": "bpmn file pick" }
+  ]
+}
