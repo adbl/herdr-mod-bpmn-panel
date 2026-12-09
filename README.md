@@ -79,4 +79,6 @@ An agent that has just changed a diagram can then show you the change with
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE). The icons in `mods/bpmn-panel/icons` are from
+[Lucide](https://lucide.dev), ISC License; its notice is in
+`mods/bpmn-panel/icons/LICENSE-lucide.txt`.
