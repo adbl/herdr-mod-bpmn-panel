@@ -2,6 +2,7 @@
   "place": "none",
   "title": "BPMN",
   "focusable": true,
+  "link_handlers": [{ "kind": "file", "pattern": "(?i)\\.bpmn$" }],
   "palette": [
     { "title": "BPMN: open diagram beside this pane", "command": "pane.split", "args": { "direction": "right", "mod": "bpmn" }, "words": "bpmn diagram process camunda" },
     { "title": "BPMN: fit diagram", "when": "focused", "command": "bpmn.fit", "words": "bpmn zoom fit" },
