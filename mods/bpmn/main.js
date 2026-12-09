@@ -1,4 +1,4 @@
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
 import { theme, settings, props, shared, setShared, readTextFile, watchFolder, pickFiles, nextCommand, checking } from "herdr";
 import { parseXml } from "./xml.js";
@@ -312,6 +312,7 @@ export default class BpmnViewer extends View {
       case "tab": this.step(1); break;
       case "shift-tab": this.step(-1); break;
       case "d": this.toggleDock(); break;
+      case "a": if (this.selected) this.showAttrs = !this.showAttrs; break;
       case "i": this.panelHidden = !this.panelHidden; break;
       case "escape":
         if (!this.selected) return;
@@ -425,17 +426,22 @@ export default class BpmnViewer extends View {
     const title = (text) => div().text_size(11).text_color(t.muted).child(text.toUpperCase());
     const flows = (list, key) => v_flex().gap(4).children(list.map((f, i) => link(f.id, f.label, `${key}-${i}`)));
     const bottom = this.dock() === "bottom";
-    const button = (id, label, tip, action) => div().id(id).flex_none().px(6).rounded(4).cursor_pointer().text_color(t.muted)
-      .tooltip(tip).hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => { action(); cx.notify(); })
-      .child(label);
+    const button = (id, icon, tip, action, on = false) => div().id(id).flex_none().size(24).rounded(4)
+      .flex().items_center().justify_center().cursor_pointer()
+      .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected))
+      .tooltip(tip).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => { cx.stop_propagation(); action(); cx.notify(); })
+      .child(svg(`mods/bpmn/icons/${icon}.svg`).size(14));
 
     return {
       title,
-      type: h_flex().gap(2).items_center()
-        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted).child(info.type.toUpperCase()))
-        .child(button("panel-dock", bottom ? "→" : "↓", bottom ? "Dock on the right (d)" : "Dock at the bottom (d)", () => this.toggleDock()))
-        .child(button("panel-close", "×", "Close (Esc)", () => this.select(null))),
+      type: div().min_w(0).truncate().text_size(11).text_color(t.muted).child(info.type.toUpperCase()),
+      buttons: [
+        button("panel-close", "close", "Close (Esc)", () => this.select(null)),
+        button("panel-dock", bottom ? "dock-right" : "dock-bottom", bottom ? "Dock on the right (d)" : "Dock at the bottom (d)", () => this.toggleDock()),
+        button("panel-attrs", "attributes", this.showAttrs ? "Hide attributes (a)" : `Show attributes (${info.attrs.length}) (a)`,
+          () => { this.showAttrs = !this.showAttrs; }, this.showAttrs),
+      ],
       name: info.name ? div().id("panel-name").min_w(0).whitespace_normal().text_size(15).font_semibold().child(info.name) : null,
       id: TextView.markdown(`panel-id-${info.id}`, escapeMarkdown(info.id)).selectable(true).text_size(12).text_color(t.muted),
       details: info.fields.length
@@ -445,9 +451,6 @@ export default class BpmnViewer extends View {
       incoming: info.incoming.length ? flows(info.incoming, "in") : null,
       outgoing: info.outgoing.length ? flows(info.outgoing, "out") : null,
       extensions: info.extensions.length ? rows(info.extensions.map((x) => [x.label, x.value || x.kind]), "ext") : null,
-      attrsToggle: div().id("attrs-toggle").text_color(t.accent).cursor_pointer()
-        .on_click((_e, cx) => { this.showAttrs = !this.showAttrs; cx.notify(); })
-        .child(this.showAttrs ? "Hide attributes" : `Show attributes (${info.attrs.length})`),
       attrRows: this.showAttrs ? rows(info.attrs, "attr") : null,
     };
   }
@@ -471,14 +474,16 @@ export default class BpmnViewer extends View {
     const p = this.parts(info, t, this.panelWidth * 0.4);
     const section = (title, body) => v_flex().gap(6).pt(12).mt(12).border_t(1).border_color(t.border).child(p.title(title)).child(body);
     const header = v_flex().gap(4).p(12).pb(10).border_b(1).border_color(t.border)
-      .child(p.type).when(!!p.name, (el) => el.child(p.name)).child(p.id);
+      .child(h_flex().gap(8).items_center().child(div().flex_1().min_w(0).child(p.type))
+        .child(h_flex().gap(2).flex_none().children([...p.buttons].reverse())))
+      .when(!!p.name, (el) => el.child(p.name)).child(p.id);
     let body = v_flex().p(12).pt(0).text_size(13).w_full().overflow_hidden();
     if (p.details) body = body.child(div().pt(12).child(p.details));
     if (p.documentation) body = body.child(section("Documentation", p.documentation));
     if (p.incoming) body = body.child(section(`Incoming (${info.incoming.length})`, p.incoming));
     if (p.outgoing) body = body.child(section(`Outgoing (${info.outgoing.length})`, p.outgoing));
     if (p.extensions) body = body.child(section("Extensions", p.extensions));
-    body = body.child(section("All attributes", v_flex().gap(6).child(p.attrsToggle).when(!!p.attrRows, (el) => el.child(p.attrRows))));
+    if (p.attrRows) body = body.child(section("All attributes", p.attrRows));
     return v_flex().id("inspector").relative().w(this.panelWidth).flex_none().h_full().overflow_hidden()
       .bg(t.chrome).border_l(1).border_color(t.border)
       .child(header)
@@ -509,8 +514,10 @@ export default class BpmnViewer extends View {
 
     const header = v_flex().id("inspector-header").w(headerWidth).flex_none().h_full().gap(4).p(12)
       .border_r(1).border_color(t.border).overflow_hidden()
-      .child(p.type).when(!!p.name, (el) => el.child(p.name)).child(p.id)
-      .child(div().pt(6).child(p.attrsToggle));
+      .child(p.type).when(!!p.name, (el) => el.child(p.name)).child(p.id);
+    // Buttons get a column of their own on the far side, so text never runs under them.
+    const tools = v_flex().id("inspector-tools").flex_none().h_full().gap(4).p(6).items_center()
+      .border_l(1).border_color(t.border).children(p.buttons);
     const cols = columns.map((c, i) => v_flex().id(`inspector-col-${i}`).flex_1().min_w(0).h_full().overflow_y_scrollbar()
       .when(i < columns.length - 1, (el) => el.border_r(1).border_color(t.border))
       .child(v_flex().gap(8).p(12).w_full().overflow_hidden().child(p.title(c.title)).children(c.kids)));
@@ -518,6 +525,7 @@ export default class BpmnViewer extends View {
       .bg(t.chrome).border_t(1).border_color(t.border).text_size(13)
       .child(header)
       .children(cols)
+      .child(tools)
       .child(this.resizeHandle("y", t));
   }
 
