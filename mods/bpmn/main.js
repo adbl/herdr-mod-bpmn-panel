@@ -10,14 +10,15 @@ import { describe } from "./inspect.js";
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
 const FIT_PAD = 40;
-const PANEL_WIDTH = 240;
-const PANEL_MIN = 180;
+// Initial panel sizes, as shares of the viewer; a size dragged to is kept instead.
+const PANEL_WIDTH_SHARE = 0.2;
+const PANEL_MIN = 220;
 const PANEL_MAX = 600;
 // Shared so every viewer opens its panel at the width last dragged to.
 const WIDTH_KEY = "bpmn.panelWidth";
 const HEIGHT_KEY = "bpmn.panelHeight";
 const DOCK_KEY = "bpmn.panelDock";
-const PANEL_HEIGHT_SHARE = 0.2;
+const PANEL_HEIGHT_SHARE = 0.15;
 const PANEL_MIN_HEIGHT = 110;
 const BOTTOM_HEADER_WIDTH = 220;
 
@@ -43,7 +44,7 @@ export default class BpmnViewer extends View {
     this.related = new Set();
     this.panelHidden = false;
     this.showAttrs = false;
-    this.panelWidth = Number(shared(WIDTH_KEY)) || PANEL_WIDTH;
+    this.panelWidth = Number(shared(WIDTH_KEY)) || null;
     this.panelHeight = Number(shared(HEIGHT_KEY)) || null;
     this.rootSize = null;
     this.resizing = null;
@@ -77,6 +78,8 @@ export default class BpmnViewer extends View {
       case "open": this.pick(cx); break;
       case "select_next": this.step(1); break;
       case "select_prev": this.step(-1); break;
+      case "reset_panel": this.resetPanel(); break;
+      case "toggle_dock": this.toggleDock(); break;
     }
   }
 
@@ -197,7 +200,10 @@ export default class BpmnViewer extends View {
   onMouseDown(e, cx) {
     this.focus.focus();
     if (e.click_count === 2) {
-      this.fit();
+      // Double-click focuses an element, up to 100%; on empty space it fits the diagram.
+      const hit = this.hitAt(e.local_position);
+      if (hit) this.focusOn(hit, 1);
+      else this.fit();
       this.drag = null;
     } else if (this.cam) {
       this.drag = { x: e.position.x, y: e.position.y, tx: this.cam.tx, ty: this.cam.ty, local: e.local_position, moved: false };
@@ -205,13 +211,18 @@ export default class BpmnViewer extends View {
     cx.notify();
   }
 
+  hitAt(local) {
+    if (!local || !this.cam || !this.model) return null;
+    const z = this.zoom();
+    const { s, tx, ty } = this.cam;
+    return hitTest(this.model, (local.x / z - tx) / s, (local.y / z - ty) / s, 6 / s);
+  }
+
   onMouseUp(cx) {
     const d = this.drag;
     this.drag = null;
     if (d && !d.moved && d.local && this.cam) {
-      const z = this.zoom();
-      const { s, tx, ty } = this.cam;
-      const hit = hitTest(this.model, (d.local.x / z - tx) / s, (d.local.y / z - ty) / s, 6 / s);
+      const hit = this.hitAt(d.local);
       // Clicking the selection again lets go of it, which also closes the panel.
       this.select(hit === this.selected ? null : hit);
     }
@@ -250,24 +261,30 @@ export default class BpmnViewer extends View {
     const id = this.initialSelect;
     if (!id || !this.model || !this.cam || !this.size) return;
     this.initialSelect = null;
-    if (!this.model.byId.has(id)) return;
-    this.select(id);
+    if (this.model.byId.has(id)) this.focusOn(id, Math.max(this.cam.s, 0.8));
+  }
+
+  /** Selects `id` and centres it at scale `want`, or smaller if that's what it takes to show it whole. */
+  focusOn(id, want) {
+    if (!this.cam || !this.size) return;
     const sh = this.model.shapes.find((x) => x.id === id);
     const e = this.model.edges.find((x) => x.id === id);
     const pts = sh ? [{ x: sh.x, y: sh.y }, { x: sh.x + sh.w, y: sh.y + sh.h }] : e ? e.points : [];
     if (!pts.length) return;
+    const panelShown = !!this.selected && !this.panelHidden;
+    this.select(id);
     const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
     const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
-    // The panel opens with the selection and takes this much of the canvas.
+    // A panel opening with this selection will take part of the canvas.
     let { width: W, height: H } = this.size;
-    if (!this.panelHidden) {
+    if (!panelShown && !this.panelHidden) {
       if (this.dock() === "bottom") H -= this.panelHeight || Math.max(PANEL_MIN_HEIGHT, Math.round((this.rootSize?.height ?? H) * PANEL_HEIGHT_SHARE));
-      else W -= this.panelWidth;
+      else W -= this.panelWidth || Math.round(W * PANEL_WIDTH_SHARE);
     }
     // More than the 24 px keepVisible margin, so it leaves this view alone.
     const pad = 32;
     const fits = Math.min((W - 2 * pad) / Math.max(x1 - x0, 1), (H - 2 * pad) / Math.max(y1 - y0, 1));
-    const s = Math.max(MIN_SCALE, Math.min(Math.max(this.cam.s, 0.8), fits));
+    const s = Math.max(MIN_SCALE, Math.min(want, fits));
     this.cam = { s, tx: W / 2 - ((x0 + x1) / 2) * s, ty: H / 2 - ((y0 + y1) / 2) * s };
   }
 
@@ -340,7 +357,11 @@ export default class BpmnViewer extends View {
     const root = v_flex().id("root").size_full().overflow_hidden().bg(t.background).text_color(t.foreground)
       .track_focus(this.focus)
       .on_key_down((e, cx) => this.onKey(e, cx))
-      .on_size_change((size, cx) => { this.rootSize = size; cx.notify(); })
+      .on_size_change((size, cx) => {
+        this.rootSize = size;
+        if (!shared(WIDTH_KEY)) this.panelWidth = Math.max(PANEL_MIN, Math.round(size.width * PANEL_WIDTH_SHARE));
+        cx.notify();
+      })
       .when(this.resizing?.axis === "x", (el) => el.cursor_col_resize())
       .when(this.resizing?.axis === "y", (el) => el.cursor_row_resize())
       .on_window_mouse_move((e, cx) => this.onResize(e, cx))
@@ -381,6 +402,14 @@ export default class BpmnViewer extends View {
     return root
       .child(info && !bottom ? area(diagram, this.sidePanel(info, t)) : area(diagram))
       .when(!!info && bottom, (el) => el.child(this.bottomPanel(info, t)));
+  }
+
+  /** Back to the initial panel sizes, for every viewer. */
+  resetPanel() {
+    setShared(WIDTH_KEY, null);
+    setShared(HEIGHT_KEY, null);
+    this.panelHeight = null;
+    if (this.rootSize) this.panelWidth = Math.max(PANEL_MIN, Math.round(this.rootSize.width * PANEL_WIDTH_SHARE));
   }
 
   dock() {

@@ -20,8 +20,10 @@ Copy `mods/bpmn` into your Herdr home's `mods/` folder
 - Run `bpmn-view` from a terminal inside Herdr (below).
 
 In the viewer: drag or scroll to pan, pinch or Cmd/Ctrl+scroll to zoom,
-double-click or `0` to fit. Click an element to see its details; Tab steps
-through elements, Esc deselects, `i` hides the panel.
+double-click empty space or press `0` to fit. Click an element to see its
+details, or double-click it to zoom in on it. Tab steps through elements, Esc
+deselects, `a` shows all attributes, `d` moves the panel between the bottom and
+the right, `i` hides it.
 
 ## `bpmn-view`
 
