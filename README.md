@@ -1,7 +1,7 @@
 # herdr-mod-bpmn
 
 A [Herdr](https://herdr.dev) mod for viewing BPMN 2.0 diagrams, with zoom, pan
-and simple editing.
+and an inspector for each element's details.
 
 Work in progress.
 
@@ -9,6 +9,63 @@ Work in progress.
 
 Copy `mods/bpmn` into your Herdr home's `mods/` folder
 (`~/.config/herdr-app/mods/bpmn`). Herdr loads it without a restart.
+
+## Open a diagram
+
+- Cmd-click (Ctrl-click on Linux and Windows) a `.bpmn` path in a terminal.
+  The diagram opens beside that terminal. On a layout you made yourself,
+  Herdr adds the mod's link handler by itself; on one of Herdr's own layouts,
+  duplicate the layout first.
+- Run **BPMN: open diagram beside this pane** from the command palette.
+- Run `bpmn-view` from a terminal inside Herdr (below).
+
+In the viewer: drag or scroll to pan, pinch or Cmd/Ctrl+scroll to zoom,
+double-click or `0` to fit. Click an element to see its details; Tab steps
+through elements, Esc deselects, `i` hides the panel.
+
+## `bpmn-view`
+
+`mods/bpmn/bpmn-view` opens a diagram from the command line. Put it on your
+`PATH`, for example by linking it into a folder that already is:
+
+```sh
+ln -s ~/.config/herdr-app/mods/bpmn/bpmn-view ~/.local/bin/bpmn-view
+```
+
+```sh
+bpmn-view process.bpmn                  # beside this terminal
+bpmn-view --tab process.bpmn            # in a tab of its own
+bpmn-view process.bpmn --select Task_1  # with that element selected and centred
+```
+
+It only works in a terminal inside Herdr.
+
+### Letting coding agents use it
+
+`bpmn-view --rule` prints a short instruction telling an agent how to show
+you a diagram. It prints nothing outside Herdr, so it's safe to add to an
+agent's start-up context everywhere. For Claude Code, add a `SessionStart`
+hook to `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bpmn-view >/dev/null && bpmn-view --rule; true"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+An agent that has just changed a diagram can then show you the change with
+`bpmn-view <file> --select <id>`.
 
 ## License
 

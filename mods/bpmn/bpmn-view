@@ -1,0 +1,63 @@
+#!/bin/sh
+# Opens a BPMN diagram in Herdr's bpmn viewer and returns.
+#   bpmn-view <file.bpmn>               split in beside the calling terminal
+#   bpmn-view --tab <file.bpmn>         in a tab of its own
+#   bpmn-view <file.bpmn> --select <id> with that element selected and centred
+#   bpmn-view --rule                    the rule for agents, printed only inside Herdr
+# Herdr terminals set HC_TERMINAL_ID; outside Herdr there is no viewer to open.
+if [ "$1" = --rule ]; then
+  # printf, not a here-document: sh keeps those in a temp file, which a sandbox may not allow.
+  [ -n "$HC_TERMINAL_ID" ] && printf '%s\n' '## Showing BPMN in Herdr' \
+    'To show me a BPMN diagram, run `bpmn-view <file>` (`--tab`: in its own tab; `--select <id>`: with that element selected, e.g. one you just changed). No output means it opened successfully.'
+  exit 0
+fi
+usage() { echo "usage: bpmn-view [--tab] <file.bpmn> [--select <id>]" >&2; exit 1; }
+fail() { echo "bpmn-view: $1" >&2; exit 1; }
+[ -n "$HC_TERMINAL_ID" ] || { echo "bpmn-view: not running inside Herdr; give the path in chat instead" >&2; exit 2; }
+
+mode=split file= select=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --tab) mode=tab ;;
+    --select) [ $# -ge 2 ] || usage; select=$2; shift ;;
+    -*) usage ;;
+    *) [ -z "$file" ] || usage; file=$1 ;;
+  esac
+  shift
+done
+[ -f "$file" ] || usage
+p=$(realpath "$file")
+
+if [ "$mode" = tab ]; then
+  args=$(python3 -c '
+import json, os, sys
+props = {"file": sys.argv[1]}
+if sys.argv[2]: props["select"] = sys.argv[2]
+print(json.dumps({"mod": "bpmn", "name": os.path.basename(sys.argv[1]), "props": props}))
+' "$p" "$select") || fail "cannot build the tab arguments"
+  herdr-app do tab.new "$args" >/dev/null || fail "cannot open the bpmn viewer (is the bpmn mod installed?)"
+  exit 0
+fi
+
+# The calling terminal's pane; a sub-agent has no pane, so its parent's.
+# Unknown (not shown in this window): the focused one.
+pane=$(herdr-app ls 2>/dev/null | python3 -c '
+import json, sys
+def holds(t, want):
+    return t.get("terminal") == want or any(holds(s, want) for s in t.get("sub_agents") or [])
+for space in json.load(sys.stdin)["spaces"]:
+    for tab in space["tabs"]:
+        for t in tab["terminals"]:
+            if t.get("pane") and holds(t, sys.argv[1]):
+                print(t["pane"]); sys.exit()
+' "$HC_TERMINAL_ID")
+[ -n "$pane" ] || pane=$(herdr-app status 2>/dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin).get("focused_pane") or "")')
+[ -n "$pane" ] || fail "cannot tell which pane to split"
+
+args=$(python3 -c '
+import json, sys
+props = {"file": sys.argv[1]}
+if sys.argv[3]: props["select"] = sys.argv[3]
+print(json.dumps({"pane": sys.argv[2], "direction": "right", "mod": "bpmn", "props": props}))
+' "$p" "$pane" "$select") || fail "cannot build the split arguments"
+herdr-app do pane.split "$args" >/dev/null || fail "cannot open the bpmn viewer (is the bpmn mod installed?)"

@@ -27,6 +27,8 @@ export default class BpmnViewer extends View {
   init(_props, cx) {
     this.file = props()?.file ?? null;
     this.machine = props()?.on ?? null;
+    // An element to open on, once the diagram and the pane size are known.
+    this.initialSelect = props()?.select ?? null;
     this.model = null;
     this.error = null;
     this.cam = null;
@@ -91,6 +93,7 @@ export default class BpmnViewer extends View {
         if (this.selected && !model.byId.has(this.selected)) this.select(null);
         else if (this.selected) this.select(this.selected);
         if (!this.cam) this.fit();
+        this.openOnSelection();
       } catch (e) {
         this.error = String(e?.message ?? e);
       }
@@ -233,6 +236,23 @@ export default class BpmnViewer extends View {
     this.keepVisible(id);
   }
 
+  /** Selects the `select` prop's element and centres it, readable even in a large diagram. */
+  openOnSelection() {
+    const id = this.initialSelect;
+    if (!id || !this.model || !this.cam || !this.size) return;
+    this.initialSelect = null;
+    if (!this.model.byId.has(id)) return;
+    this.select(id);
+    const sh = this.model.shapes.find((x) => x.id === id);
+    const e = this.model.edges.find((x) => x.id === id);
+    const pts = sh ? [{ x: sh.x, y: sh.y }, { x: sh.x + sh.w, y: sh.y + sh.h }] : e ? e.points : [];
+    if (!pts.length) return;
+    const s = Math.max(this.cam.s, 0.8);
+    const cx = (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2;
+    const cy = (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2;
+    this.cam = { s, tx: this.size.width / 2 - cx * s, ty: this.size.height / 2 - cy * s };
+  }
+
   /** Pans `id` into view if any of it is off screen. */
   keepVisible(id) {
     const sh = this.model.shapes.find((x) => x.id === id);
@@ -307,7 +327,7 @@ export default class BpmnViewer extends View {
       .on_size_change((size, cx) => {
         const first = !this.size;
         this.size = size;
-        if (first || !this.cam) this.fit();
+        if (first || !this.cam) { this.fit(); this.openOnSelection(); }
         // The panel opening narrows the canvas; don't leave the selection under it.
         else if (this.selected) this.keepVisible(this.selected);
         cx.notify();
