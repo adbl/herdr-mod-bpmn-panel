@@ -3,8 +3,6 @@
 A [Herdr](https://herdr.dev) mod for viewing BPMN 2.0 diagrams, with zoom, pan
 and an inspector for each element's details.
 
-Work in progress.
-
 ![The viewer with a task selected](preview.png)
 
 ## Install
